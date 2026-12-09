@@ -10,7 +10,11 @@
 #define TX_BAUD_RATE_38400 _int(_real(CPU_FREQ) / 38400.0)
 #define TX_BAUD_RATE_76800 _int(_real(CPU_FREQ) / 76800.0)
 #define TX_BAUD_RATE_115200 _int(_real(CPU_FREQ) / 115200.0)
+#ifdef SIM
+#define TX_BAUD_RATE_CNT 23
+#else
 #define TX_BAUD_RATE_CNT TX_BAUD_RATE_38400
+#endif
 
 declare uart_sender {
 	input addr[10];

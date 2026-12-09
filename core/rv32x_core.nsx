@@ -176,6 +176,7 @@ module rv32x_core {
 
 	ic.priv_mode	= priv_mode;
 	ic.satp_mode = satp.mode;
+	ic.satp_asid = satp.asid;
 	ic.satp_ppn = satp.ppn;
 
 	rv32x.ialign = ialign;
@@ -527,10 +528,10 @@ module rv32x_core {
 			}
 		}
 	}
-	func ic.instruction_page_fault if(ic.vaddr == rv32x.iaddr){	//check the fault address is not invalid address(the instruction when branch prediction failed and flushed )
+	func ic.instruction_page_fault if(rv32x.imem_read && (!ic.walk || (ic.vaddr == rv32x.iaddr))){	//check the fault address is not invalid address(the instruction when branch prediction failed and flushed )
 		instruction_page_fault();
 	}
-	func ic.instruction_access_fault if(ic.vaddr == rv32x.iaddr){	//same above
+	func ic.instruction_access_fault if(rv32x.imem_read && (ic.vaddr == rv32x.iaddr)){	//same above
 		instruction_access_fault();
 	}
 	func ic.tlb_flush_done {

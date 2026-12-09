@@ -1,6 +1,8 @@
 
-declare top_bram
+declare top_bram interface
 {
+    input m_clock;
+    input p_reset;
     output SCLK;
     input MISO;
     output MOSI;

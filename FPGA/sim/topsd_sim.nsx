@@ -133,7 +133,7 @@ module topsd_sim {
 
 	rv32x_integration core;
 	uart_receiver ur;
-	debug_uart_sender us;	/* same as uart_sender.nsl except for status.en is 1 at reset */
+	debug_uart_sender us;	/* same as uart_sender.nsx except for status.en is 1 at reset */
 	mmcspi_slave mmcsim;
 	sdr sdrmodel;
 	SDRAM_CTR sdram;

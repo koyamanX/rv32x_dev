@@ -9,18 +9,17 @@
 # 2013-07-09    Modified for DE0/windows environment
 ################################################################################
 
-ifndef SRCDIR
-SRCDIR	= .
-endif
+SRCDIR ?= .
 
 VPATH		= $(SRCDIR)
 WORKDIR		= synth
 DESIGN		= rv32x
-BOARD		= DE10_lite
-NSL2VL    	= nsl2vl
-NSLFLAGS  	= -O2 -neg_res -I$(SRCDIR)/../core \
+BOARD		?= DE10_lite
+NSXC		?= $(or $(shell command -v nsxc 2>/dev/null),$(wildcard $(abspath $(SRCDIR)/../../../build/nsxc)),nsxc)
+NSXFLAGS	= --reset-polarity active-low --target synth -I$(SRCDIR)/../core \
 -I$(SRCDIR)/../integration \
--I$(SRCDIR)/../integration/mmcspi/src \
+-Immcspi/src \
+-I$(SRCDIR) \
 -I$(SRCDIR)/bram \
 -I$(SRCDIR)/pll \
 -I$(SRCDIR)/SDRAM_Controler \
@@ -32,24 +31,33 @@ Q2CDB		= $(QUARTUS_DIR)quartus_cdb$(EXTENSION)
 Q2ASM		= $(QUARTUS_DIR)quartus_asm$(EXTENSION)
 CABLE		= "USB-Blaster [USB-0]"
 PMODE		= JTAG
-NSRC := $(wildcard $(SRCDIR)/../core/*.nsl) \
- $(wildcard $(SRCDIR)/../integration/*.nsl) \
- $(wildcard $(SRCDIR)/../integration/mmcspi/src/*.nsl) \
- $(wildcard $(SRCDIR)/*.nsl) \
- $(wildcard $(SRCDIR)/bram/*.nsl) \
- $(wildcard $(SRCDIR)/pll/*.nsl) \
- $(wildcard $(SRCDIR)/SDRAM_Controler/*.nsl)
-#SRCS		:= $(wildcard $(SRCDIR)/*.nsl)
-#VFILES 		= $(SRCS:$(SRCDIR)/%.nsl=%.v) 
-VFILES := $(patsubst %.nsl,%.v,$(notdir $(NSRC)))
+MMCSPI_PATCH := $(abspath $(SRCDIR)/../scripts/nsx/patches/mmcspi-nsx.patch)
+ifeq ($(RAM),SDRAM)
+RAM_SRCS := $(SRCDIR)/top_sdram.nsx $(wildcard $(SRCDIR)/SDRAM_Controler/*.nsx) $(wildcard $(SRCDIR)/SDRAM_Controler/*.nsl)
+BRAM_SVS := bootrom_bram.sv
+else
+RAM_SRCS := $(SRCDIR)/top_bram.nsx
+BRAM_SVS := bootrom_bram.sv mainmem.sv
+endif
+MMCSPI_ORIG_SRCS := $(sort $(wildcard $(SRCDIR)/../integration/mmcspi/src/*.nsl))
+SOC_NSX_SRCS := $(sort $(wildcard $(SRCDIR)/../core/*.nsx) \
+ $(wildcard $(SRCDIR)/../integration/*.nsx) \
+ $(SRCDIR)/pll/pll.nsx \
+ $(RAM_SRCS) \
+ $(SRCDIR)/top.nsx)
+SOC_HDRS := $(wildcard $(SRCDIR)/../core/*.h $(SRCDIR)/../core/*.inc \
+ $(SRCDIR)/../integration/*.h $(SRCDIR)/../integration/*.inc \
+ $(SRCDIR)/../integration/mmcspi/src/*.h \
+ $(SRCDIR)/*.h $(SRCDIR)/bram/*.h $(SRCDIR)/pll/*.h)
+SVFILES := $(DESIGN).sv $(BRAM_SVS)
 HEXS := bootrom.hex
 LIBS		= 
 RESULT		= result.txt
 TARGET	= mifSrc/test
 _TARGET = $(SRCDIR)/$(TARGET)
 TEST = $(filter-out %.hex,$(wildcard $(SRCDIR)/tests/*))
-TEST2 = $(filter-out %.hex, $(wildcard $(SRCDIR)/bram/*.nsl))
-TOP = top_sdram	#top module
+TEST2 = $(filter-out %.hex, $(wildcard $(SRCDIR)/bram/*.nsx))
+TOP = top
 SDC = $(DESIGN).sdc
 STP = $(DESIGN).stp
 SERIAL_CABLE_LEVEL = TTL
@@ -63,7 +71,7 @@ PLL_INFREQ=50000000
 PLL_DIV=5
 PLL_MUL=4
 CPU_FREQ=$(shell echo "scale=1; $(PLL_INFREQ) / $(PLL_DIV) * $(PLL_MUL)" | bc | awk -F"." '{print $$1}')	#40.0MHz
-RAM=SDRAM
+RAM ?= SDRAM
 ########
 
 all:
@@ -71,7 +79,7 @@ all:
 		echo mkdir $(WORKDIR); \
 		mkdir $(WORKDIR); \
 	else \
-		rm $(WORKDIR)/top.v $(WORKDIR)/pll.v; \
+		rm -f $(WORKDIR)/$(DESIGN).sv $(WORKDIR)/bootrom_bram.sv $(WORKDIR)/mainmem.sv; \
 	fi
 	sed -i -e "s/NUM_PARALLEL_PROCESSORS.*/NUM_PARALLEL_PROCESSORS $(shell nproc)/g" $(MKPROJ)
 	sed -i -e "s/IO_STANDARD.*RXD/IO_STANDARD \"3.3-V LV$(SERIAL_CABLE_LEVEL)\" -to RXD/g" $(MKPROJ)
@@ -80,30 +88,34 @@ all:
 
 ########
 
-.SUFFIXES: .v .nsl
-.PHONY: riscv_tests test test2 mifs sdc pll
+.SUFFIXES: .sv .nsx .nsl
+.PHONY: riscv_tests test test2 mifs sdc pll synth_sv
 
-%.v: $(SRCDIR)/../integration/%.nsl 
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
-	
-%.v: $(SRCDIR)/../integration/mmcspi/src/%.nsl 
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
+ifeq ($(SRCDIR),.)
+synth_sv:
+	@mkdir -p $(WORKDIR)
+	$(MAKE) -C $(WORKDIR) -f ../Makefile SRCDIR=.. RAM=$(RAM) BOARD=$(BOARD) synth_sv
+else
+synth_sv: $(SVFILES)
+endif
 
-%.v: $(SRCDIR)/../core/%.nsl 
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
+$(DESIGN).sv: $(SOC_NSX_SRCS) $(MMCSPI_ORIG_SRCS) $(SOC_HDRS)
+	@rm -rf mmcspi && mkdir -p mmcspi
+	@cp -a "$(SRCDIR)/../integration/mmcspi/src" mmcspi/
+	@if [ -f "$(MMCSPI_PATCH)" ] && patch --dry-run -N -s -p1 -d mmcspi < "$(MMCSPI_PATCH)" >/dev/null 2>&1; then \
+		patch -N -s -p1 -d mmcspi < "$(MMCSPI_PATCH)"; \
+	fi
+	"$(NSXC)" $(NSXFLAGS) --top $(TOP) --output $@ $(SOC_NSX_SRCS) mmcspi/src/*.nsl
 
-%.v: $(SRCDIR)/%.nsl
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
+bootrom_bram.sv: $(SRCDIR)/bram/bootrom_bram.nsx $(SRCDIR)/bram/bootrom_bram.h
+	sed -e "s/intended_device_family = .*/intended_device_family = $(_DEVICE_FAMILY),/g" $< > bootrom_bram.sed.nsx
+	"$(NSXC)" $(NSXFLAGS) bootrom_bram.sed.nsx --output $@
+	rm -f bootrom_bram.sed.nsx
 
-%.v: $(SRCDIR)/bram/%.nsl
-	sed -i -e "s/intended_device_family = .*/intended_device_family = $(_DEVICE_FAMILY),/g" $< 
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
-
-%.v: $(SRCDIR)/pll/%.nsl
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
-
-%.v: $(SRCDIR)/SDRAM_Controler/%.nsl
-	$(NSL2VL) $(NSLFLAGS)  $< -o $@
+mainmem.sv: $(SRCDIR)/bram/mainmem.nsx $(SRCDIR)/bram/mainmem.h
+	sed -e "s/intended_device_family = .*/intended_device_family = $(_DEVICE_FAMILY),/g" $< > mainmem.sed.nsx
+	"$(NSXC)" $(NSXFLAGS) mainmem.sed.nsx --output $@
+	rm -f mainmem.sed.nsx
 	
 mifs:
 	$(SRCDIR)/mifGen.sh $(SRCDIR) $(_TARGET)
@@ -137,7 +149,7 @@ test:
 test2:
 	@echo $(CPU_FREQ)
 
-$(DESIGN).qsf: $(VFILES) $(LIBS)
+$(DESIGN).qsf: $(SVFILES) $(LIBS)
 	$(Q2SH) -t $(MKPROJ) -project $(DESIGN) $^
 
 $(DESIGN).sof: $(DESIGN).qsf
@@ -147,7 +159,7 @@ $(DESIGN).sof: $(DESIGN).qsf
 
 compile: sdc mifs $(DESIGN).sof	#.sofでPL作成、.qsfでquartusのGUI形式生成のみできる
 #	@echo "**** $(DESIGN).fit.summary" | tee -a $(RESULT)
-#	@cat $(DESIGN).fit.summary | tee -a $(RESULT)
+#	@cat $(DESIGN).fit.summary" | tee -a $(RESULT)
 #	@echo "**** $(DESIGN).tan.rpt" | tee -a $(RESULT)
 #	@grep "Info: Fmax" $(DESIGN).tan.rpt | tee -a $(RESULT)
 
@@ -159,8 +171,8 @@ config-n: # without re-compile
 	$(Q2PGM) -c $(CABLE) -m $(PMODE) -o "p;$(WORKDIR)/$(DESIGN).sof"
 
 clean:
-	rm -rf - $(WORKDIR)
+	rm -rf $(WORKDIR)
 
 ########
 
-#$(DESIGN).v	: $(DESIGN).nsl
+#$(DESIGN).sv	: top.nsx

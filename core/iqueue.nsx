@@ -25,7 +25,12 @@ module iqueue {
         fetch({pc[31:4]+1'b1,4'b0000});
     }
 
-    func mem_ready{
+    func flush {
+        head_addr := 0xFFFFFFFF;
+        fetched_misaligned_inst := 0;
+    }
+
+    func mem_ready if(!flush){
         head_addr := {pc[31:4],4'b0000};
         if(!invalid_queue && misaligned_inst){
             ibuf[~pc[4]] := insts;

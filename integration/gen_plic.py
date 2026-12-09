@@ -45,7 +45,7 @@ def gen_header(filename):
 		f.write('#endif\n')
 
 
-def gen_nsl(filename):
+def gen_nsx(filename):
 	with open(filename, "w") as f:
 		f.write('#include "{}"\n'.format(os.path.splitext(filename)[0]+'.h'))
 		f.write('module {} {{\n'.format(module))
@@ -197,7 +197,7 @@ def gen_nsl(filename):
 
 def main(argc, argv):
 	gen_header(module+'.h')
-	gen_nsl(module+'.nsl')
+	gen_nsx(module+'.nsx')
 
 if __name__ == '__main__':
 	main(len(sys.argv), sys.argv)

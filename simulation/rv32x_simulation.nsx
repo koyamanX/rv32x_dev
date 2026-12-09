@@ -60,12 +60,13 @@ module rv32x_simulation {
 
 	rv32x_integration core;
 	uart_receiver ur;
-	debug_uart_sender us;	/* same as uart_sender.nsl except for status.en is 1 at reset */
+	debug_uart_sender us;	/* same as uart_sender.nsx except for status.en is 1 at reset */
 	
 	ur.RXD = core.TXD;
 	core.RXD = us.TXD;
 
 	core.mmc_clk = m_clock;
+	core.mmc_rst = p_reset;
 
 	func ur.done {
 		uart_done();

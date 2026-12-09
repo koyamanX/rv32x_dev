@@ -45,6 +45,7 @@ module top{
 	pll_i.refclk  = m_clock;
 	core.mmc_clk  = pll_i.mmc_clk;
     core.m_clock = pll_i.cpu_clk;
+    core.p_reset = p_reset;
 
 	TXD = core.TXD;
 	core.RXD = RXD;

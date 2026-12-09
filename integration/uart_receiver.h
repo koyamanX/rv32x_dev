@@ -10,7 +10,11 @@
 #define RX_BAUD_RATE_38400 _int(_real(CPU_FREQ) / 38400.0)
 #define RX_BAUD_RATE_76800 _int(_real(CPU_FREQ) / 76800.0)
 #define RX_BAUD_RATE_115200 _int(_real(CPU_FREQ) / 115200.0)
+#ifdef SIM
+#define RX_BAUD_RATE_CNT 2
+#else
 #define RX_BAUD_RATE_CNT (RX_BAUD_RATE_38400/8)
+#endif
 
 declare uart_receiver {
 	input addr[10];

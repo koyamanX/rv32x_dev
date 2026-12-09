@@ -16,6 +16,9 @@ module ifetch_unit {
 	reg cache_valid_entry;
 	reg cache_tag_accessing[20];	/* physical tag, if no paging, then virtual tag == physical tag */
 	reg cache_index_accessing[8];
+	reg cache_vtag_accessing[20];
+	reg cache_priv_accessing[2];
+	reg cache_sv32_accessing;
 	proc_name compare_tag(cache_data_entry, cache_tag_entry, cache_valid_entry, cache_tag_accessing, cache_index_accessing);
 	reg allocate_addr[32];
 	proc_name allocate(allocate_addr); 
@@ -65,6 +68,9 @@ module ifetch_unit {
 				if(sv32_pte.v && sv32_pte.x && sv32_pte.a
 					&& ((sv32_pte.u && (priv_mode == USER)) || (!sv32_pte.u && priv_mode == SUPERVISOR))) {
 					/* map 32 bits virtual address to 32 bits physical address on sv32, not 34 bit physical address for now */
+					cache_vtag_accessing := tag;
+					cache_priv_accessing := priv_mode;
+					cache_sv32_accessing := sv32;
 					any {
 						itlb.levels == 0:	compare_tag(cache_data[index], cache_tag[index], cache_valid[index], ({sv32_pte.ppn1, sv32_pte.ppn0})[19:0], index);
 						itlb.levels == 1:	compare_tag(cache_data[index], cache_tag[index], cache_valid[index], ({sv32_pte.ppn1, addr[21:12]})[19:0], index);
@@ -76,6 +82,9 @@ module ifetch_unit {
 				page_table_walk(addr);
 			}
 		} else if(read && !sv32) {
+			cache_vtag_accessing := tag;
+			cache_priv_accessing := priv_mode;
+			cache_sv32_accessing := sv32;
 			compare_tag(cache_data[index], cache_tag[index], cache_valid[index], tag, index);
 		}
 	}
@@ -94,17 +103,16 @@ module ifetch_unit {
 			idle();
 		} else if(walk_access_fault) {
 			instruction_access_fault();
+			idle();
 		}
 	}
 	proc compare_tag {
-		/* checking (cache_index_accessing == index) is required, to support cancellation of read operation in this stage 
-			if not above equation holds, then read is cancelled implicitly by changing `addr` during `read` (in the case of
-			branch, jump and trap), so restart from idle();
-		*/
-		if(cache_valid_entry && (cache_tag_entry == cache_tag_accessing) && (cache_index_accessing == index)) {
-			cache_hit();
+		wire req_same;
+		req_same = read && (cache_index_accessing == index) && (cache_vtag_accessing == tag) && (cache_priv_accessing == priv_mode) && (cache_sv32_accessing == sv32);
+		if(!req_same) {
 			idle();
-		} else if(cache_index_accessing != index) {
+		} else if(cache_valid_entry && (cache_tag_entry == cache_tag_accessing)) {
+			cache_hit();
 			idle();
 		} else {
 			cache_miss();

@@ -8,7 +8,7 @@
 unsigned char *create_new_mem(const size_t size) {
 	unsigned char *p;
 
-	p = malloc(size);
+	p = calloc(1, size);
 	if(!p) {
 		fprintf(stderr, "%s: failed to allocate memory", __func__);
 		exit(EXIT_FAILURE);

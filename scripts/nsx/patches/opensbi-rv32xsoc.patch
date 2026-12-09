@@ -1,0 +1,49 @@
+diff --git a/lib/utils/serial/rv32xsoc_uart.c b/lib/utils/serial/rv32xsoc_uart.c
+index 42ccf9a..907848b 100644
+--- a/lib/utils/serial/rv32xsoc_uart.c
++++ b/lib/utils/serial/rv32xsoc_uart.c
+@@ -16,28 +16,9 @@ int rv32xsoc_uart_putchar(int ch) {
+ }
+ 
+ int rv32xsoc_uart_getchar(void) {
+-	/*
+-	int ch = -1;
+-
+-	RV32XSOC_UART_RX_SET_EN(1);
+-
+-	while(RV32XSOC_UART_RX_GET_STAT_EMPTY()) {
+-		asm volatile("nop");
+-	}
+-	ch = *RV32XSOC_UART_RX_BUF;
+-	return ch;
+-	*/
+-  int ch;
+-
+-  ch = *RV32XSOC_UART_RX_BUF;
+-  if (ch)
+-  {
+-    return ch;
+-  }
+-  else
+-  {
+-    return -1;
+-  }
++	if (RV32XSOC_UART_RX_GET_STAT_EMPTY())
++		return -1;
++	return (unsigned char)(*RV32XSOC_UART_RX_BUF);
+ }
+ void __attribute__((weak)) rv32xsoc_uart_rx_interrupt_handler(void) {
+ }
+diff --git a/platform/rv32xsoc/config.mk b/platform/rv32xsoc/config.mk
+index 571cd87..920fa8a 100644
+--- a/platform/rv32xsoc/config.mk
++++ b/platform/rv32xsoc/config.mk
+@@ -8,7 +8,7 @@
+ platform-cppflags-y =
+ 
+ # C Compiler and assembler flags.
+-platform-cflags-y =
++platform-cflags-y = -Wno-error -Wno-array-bounds -Wno-dangling-pointer
+ platform-asflags-y =
+ 
+ # Linker flags: additional libraries and object files that the platform

@@ -17,6 +17,7 @@ module rv32x_integration {
 	mmc_interface rv32x_mmcspi;
 
 	rv32x_mmcspi.clk = mmc_clk;
+	rv32x_mmcspi.rst = mmc_rst;
 	func reset {
 		core.reset();
 		rom.reset();

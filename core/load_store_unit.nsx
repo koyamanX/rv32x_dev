@@ -154,7 +154,7 @@ module load_store_unit {
 						return 0;
 					}
 				}
-				(translate_type == CACHE_STORE) && dtlb.tlb_hit: {
+				((translate_type == CACHE_STORE) || (translate_type == CACHE_AMO)) && dtlb.tlb_hit: {
 					if(sv32_pte.v && sv32_pte.r && sv32_pte.w && sv32_pte.a && sv32_pte.d
 						&& ((sv32_pte.u && ((priv_mode == USER) || ((priv_mode == SUPERVISOR) && sstatus_sum))) || (!sv32_pte.u && priv_mode != USER))) {
 							return 1;
@@ -305,9 +305,9 @@ module load_store_unit {
 	}
 	func walker.page_fault {
 		any {
-			ptw_op == PTW_FETCH:	tlb_page_fault();
-			ptw_op == PTW_STORE:	store_amo_page_fault();
-			ptw_op == PTW_LOAD:		load_page_fault();
+			ptw_op == PTW_FETCH:							tlb_page_fault();
+			(ptw_op == PTW_STORE) || (ptw_op == PTW_AMO):	store_amo_page_fault();
+			ptw_op == PTW_LOAD:								load_page_fault();
 		}
 	}
 }

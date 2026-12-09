@@ -21,7 +21,11 @@ if {$opt(project) == ""} {
 project_new $opt(project) -overwrite
 
 foreach arg $argv {
-	set_global_assignment -name VERILOG_FILE $arg
+	if {[string match "*.sv" $arg]} {
+		set_global_assignment -name SYSTEMVERILOG_FILE $arg
+	} else {
+		set_global_assignment -name VERILOG_FILE $arg
+	}
 }
 
 if {$opt(script) != ""} {

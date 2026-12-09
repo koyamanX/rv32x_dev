@@ -8,4 +8,5 @@ declare iqueue
     func_out ready(inst);
     func_out fetch(addr);
     func_in mem_ready(insts);
+    func_in flush();
 }

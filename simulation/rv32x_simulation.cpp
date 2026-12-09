@@ -7,9 +7,11 @@
 #include <termios.h>
 #include <dis-asm.h>
 #include <verilated.h>
+#ifndef FAST_SIM
 #include "verilated_vcd_c.h"
-#include "Vrv32x_simulation.h"
 #include "Vrv32x_simulation___024root.h"
+#endif
+#include "Vrv32x_simulation.h"
 #include "elfloader/elfloader.h"
 #include <signal.h>
 #include <string.h>
@@ -256,7 +258,9 @@ private:
 	const char **reg_strs = abi_reg_strs;
 	bfd *abfd;
 	Vrv32x_simulation *core;
+#ifndef FAST_SIM
 	VerilatedVcdC *tfp;
+#endif
 	memlist_t *memory;
 	unsigned char instbuf[4];
 	size_t buflen;
@@ -310,6 +314,14 @@ private:
 	int donePrintCondCheck = 1;
 	int lsu_wcnt = 0;
 	unsigned int mmc_erase_exclusion[16];
+	unsigned int uart_rx_cooldown = 0;
+	unsigned int fast_imem_read = 0;
+	unsigned int fast_dmem_read = 0;
+	unsigned int fast_dmem_write = 0;
+	unsigned int fast_dbyteen = 0;
+	unsigned int fast_wdata = 0;
+	unsigned int fast_iaddr = 0;
+	unsigned int fast_daddr = 0;
 
 public:
 	processor_t(const char *name)
@@ -327,11 +339,14 @@ public:
 	};
 	~processor_t(void)
 	{
+#ifndef FAST_SIM
 		if (dump_vcd_flag)
 		{
 			tfp->close();
 		}
+#endif
 		core->final();
+		delete core;
 
 #ifndef FAST_SIM
 		if (logfile != NULL)
@@ -357,6 +372,13 @@ public:
 	};
 	void resetCore(void)
 	{
+		fast_imem_read = 0;
+		fast_dmem_read = 0;
+		fast_dmem_write = 0;
+		fast_dbyteen = 0;
+		fast_wdata = 0;
+		fast_iaddr = 0;
+		fast_daddr = 0;
 		p_reset = 0;
 		reset = 0;
 
@@ -403,10 +425,12 @@ public:
 	};
 	void dump(void)
 	{
+#ifndef FAST_SIM
 		if (dump_vcd_flag && ((start_dump_inst == 0 && end_dump_inst == 0) || (start_dump_inst <= inst_counter && end_dump_inst >= inst_counter)))
 		{
 			tfp->dump(m_clock_count);
 		}
+#endif
 	};
 	unsigned long long getSimTime(void)
 	{
@@ -769,112 +793,83 @@ public:
 	{
 		int imem_stat = 0;
 		int dmem_stat = 0;
-		static uint32_t epc, cause, mtval, einst, got_exception = -1;
 		uint64_t ret = -1;
 
 		while (1)
 		{
 			tick();
 			eval();
-			core->inst = 0;
-			if (core->imem_read)
-			{
-				if (imem_wait == IMEM_WAIT)
-				{
-					imem_stat = read_word(memory, core->iaddr, (uint32_t *)&core->inst);
-					core->imem_ready = 1;
-					imem_wait = 0;
-				}
-				else
-				{
-					core->imem_ready = 0;
-					imem_wait++;
-				}
-			}
-			else
-			{
-				core->imem_ready = 0;
-			}
-			core->rdata = 0;
-			if (core->dmem_read || core->dmem_write)
-			{
-				if (dmem_wait == DMEM_WAIT)
-				{
-					if ((core->dbyteen & 0x3) == 0)
-					{
-						if (core->dmem_read)
-						{
-							dmem_stat = read_byte(memory, core->daddr, (uint8_t *)&core->rdata);
-						}
-						else if (core->dmem_write)
-						{
-							dmem_stat = write_byte(memory, core->daddr, core->wdata);
-						}
-					}
-					else if ((core->dbyteen & 0x3) == 1)
-					{
-						if (core->dmem_read)
-						{
-							dmem_stat = read_halfword(memory, core->daddr, (uint16_t *)&core->rdata);
-						}
-						else if (core->dmem_write)
-						{
-							dmem_stat = write_halfword(memory, core->daddr, core->wdata);
-						}
-					}
-					else if ((core->dbyteen & 0x3) == 2)
-					{
-						if (core->dmem_read)
-						{
-							dmem_stat = read_word(memory, core->daddr, (uint32_t *)&core->rdata);
-						}
-						else if (core->dmem_write)
-						{
-							dmem_stat = write_word(memory, core->daddr, core->wdata);
-						}
-					}
-					core->dmem_ready = 1;
-					dmem_wait = 0;
-				}
-				else
-				{
-					core->dmem_ready = 0;
-					dmem_wait++;
-				}
-			}
-			else
-			{
-				core->dmem_ready = 0;
-			}
-			if (imem_stat == -1)
-			{
-				fprintf(stderr, "Instruction Memory violation occuries at address of %08x, byteen %02x\n", core->iaddr, core->ibyteen);
-				fflush(stderr);
-				fflush(stdout);
-				exit(-1);
-			}
-			if (dmem_stat == -1)
-			{
-				fprintf(stderr, "Data memory violation occuries at address of %08x, byteen %02x\n", core->daddr, core->dbyteen);
-				fflush(stderr);
-				fflush(stdout);
-				exit(-1);
-			}
 			if (rising_edge)
 			{
+				core->inst = 0;
+				core->imem_ready = 0;
+				core->rdata = 0;
+				core->dmem_ready = 0;
+				if (fast_imem_read)
+				{
+					imem_stat = read_word(memory, fast_iaddr, (uint32_t *)&core->inst);
+					core->imem_ready = 1;
+				}
+				if (fast_dmem_read || fast_dmem_write)
+				{
+					if ((fast_dbyteen & 0x3) == 0)
+					{
+						if (fast_dmem_read)
+							dmem_stat = read_byte(memory, fast_daddr, (uint8_t *)&core->rdata);
+						else if (fast_dmem_write)
+							dmem_stat = write_byte(memory, fast_daddr, fast_wdata);
+					}
+					else if ((fast_dbyteen & 0x3) == 1)
+					{
+						if (fast_dmem_read)
+							dmem_stat = read_halfword(memory, fast_daddr, (uint16_t *)&core->rdata);
+						else if (fast_dmem_write)
+							dmem_stat = write_halfword(memory, fast_daddr, fast_wdata);
+					}
+					else if ((fast_dbyteen & 0x3) == 2)
+					{
+						if (fast_dmem_read)
+							dmem_stat = read_word(memory, fast_daddr, (uint32_t *)&core->rdata);
+						else if (fast_dmem_write)
+							dmem_stat = write_word(memory, fast_daddr, fast_wdata);
+					}
+					core->dmem_ready = 1;
+				}
+				if (imem_stat == -1)
+				{
+					fprintf(stderr, "Instruction Memory violation occuries at address of %08x\n", fast_iaddr);
+					fflush(stderr);
+					fflush(stdout);
+					exit(-1);
+				}
+				if (dmem_stat == -1)
+				{
+					fprintf(stderr, "Data memory violation occuries at address of %08x, byteen %02x\n", fast_daddr, fast_dbyteen);
+					fflush(stderr);
+					fflush(stdout);
+					exit(-1);
+				}
+				fast_iaddr = core->iaddr;
+				fast_daddr = core->daddr;
+				fast_imem_read = core->imem_read;
+				fast_dmem_read = core->dmem_read;
+				fast_dmem_write = core->dmem_write;
+				fast_wdata = core->wdata;
+				fast_dbyteen = core->dbyteen;
+
 				if (block_device_avail)
 				{
 					if (core->read_block)
 					{
-						size_t len;
-						fseek(block_device, core->block_adrs * 512, SEEK_SET);
-						len = fread(buf, sizeof(uint8_t), 512, block_device);
-						cpy(core->block_data, buf, 512);
+						fseek(block_device, core->block_adrs, SEEK_SET);
+						size_t len = fread(buf, sizeof(uint8_t), 512, block_device);
+						(void)len;
+						reverse(core->block_data, buf, 512);
 						core->block_data_valid = 1;
 					}
 					else if (core->write_block)
 					{
-						fseek(block_device, core->block_adrs * 512, SEEK_SET);
+						fseek(block_device, core->block_adrs, SEEK_SET);
 						cpy(buf, core->write_block_data, 512);
 						fwrite(buf, sizeof(uint8_t), 512, block_device);
 					}
@@ -882,30 +877,40 @@ public:
 					{
 						core->block_data_valid = 0;
 					}
+					if (core->erase)
+					{
+						for (int i = 0; i < core->excnt; i++)
+							mmc_erase_exclusion[i] = (uint32_t)(core->exclusion)[i];
+						erase(block_device, core->head, core->tail, mmc_erase_exclusion, core->excnt, core->erase_group_en);
+					}
 				}
 			}
 			eval();
 			dump();
 			if (rising_edge)
 			{
-				ssize_t nr;
-				int ch = -1;
 				core->uart_wdata = 0;
-				ch = getchar();
-				if (ch != EOF)
+				core->uart_write = 0;
+				if (uart_rx_cooldown > 0)
 				{
-					core->uart_wdata = ch;
-					core->uart_write = 1;
+					uart_rx_cooldown--;
 				}
 				else
 				{
-					core->uart_write = 0;
+					unsigned char ch_byte = 0;
+					ssize_t nr = read(STDIN_FILENO, &ch_byte, 1);
+					if (nr == 1)
+					{
+						core->uart_wdata = ch_byte;
+						core->uart_write = 1;
+					}
+					uart_rx_cooldown = 4096;
 				}
 			}
 #ifdef HTIF
 			if (rising_edge)
 			{
-				if (core->sim_done)
+				if (core->sim_done && !no_sim_exit)
 				{
 					ret = core->tohost;
 					break;
@@ -1221,10 +1226,12 @@ public:
 			vcdfilename = (char *)malloc(sizeof(char) * 12);
 			strcpy(vcdfilename, "1-10000.vcd");
 		}
+#ifndef FAST_SIM
 		tfp = new VerilatedVcdC;
 		core->trace(tfp, 99);
 		tfp->open(vcdfilename);
 		printf("start_dump=%ld,\nend_dump=%ld\nwavefilename=%s\n", start_dump_inst, end_dump_inst, vcdfilename);
+#endif
 	}
 
 	int skipLogging(const char *proc)
@@ -1512,23 +1519,27 @@ int main(int argc, char **argv)
 	sigaction(SIGINT, &act, NULL);
 
 	int ret = 0;
-	processor_t *proc0;
+	static processor_t *proc0 = NULL;
 	struct termios tmio;
-	struct termios stmio;
-	env_t env;
-	proc0 = NULL;
-	env.tmio = &stmio;
+	static struct termios stmio;
+	static env_t env;
+	env.tmio = NULL;
 	env.procs = &proc0;
 
 	fcntl(STDIN_FILENO, F_SETFL, O_NONBLOCK);
-	tcgetattr(STDIN_FILENO, &tmio);
-	stmio = tmio;
-	tmio.c_lflag &= ~(ECHO | ICANON);
-	tcsetattr(STDIN_FILENO, TCSANOW, &tmio);
-	on_exit(sim_exit, &env);
-	// Verilated::commandArgs(argc, argv);
+	if (tcgetattr(STDIN_FILENO, &tmio) == 0)
+	{
+		stmio = tmio;
+		env.tmio = &stmio;
+		tmio.c_lflag &= ~(ECHO | ICANON);
+		tcsetattr(STDIN_FILENO, TCSANOW, &tmio);
+	}
+	Verilated::commandArgs(argc, argv);
+#ifndef FAST_SIM
 	Verilated::traceEverOn(true);
+#endif
 	proc0 = new processor_t("core\t0");
+	on_exit(sim_exit, &env);
 #ifndef NO_TARGET
 	proc0->load(argv[1]); // elf
 #endif
@@ -1539,8 +1550,8 @@ int main(int argc, char **argv)
 #endif
 #ifndef FAST_SIM
 	proc0->openLogFile(argv[1]);
-#endif
 	proc0->openDisasm();
+#endif
 	proc0->resetCore();
 	// printf("%p %p\n", *(env.procs), proc0);
 	int cnt = 0;
@@ -1556,6 +1567,8 @@ int main(int argc, char **argv)
 	proc0->step(); /* flush store instruction */
 #endif
 
+	delete proc0;
+	proc0 = NULL;
 	return (ret == 0x00000001) ? 0 : ret;
 }
 
@@ -1563,10 +1576,12 @@ void sim_exit(int status, void *p)
 {
 	env_t *env;
 	env = (env_t *)p;
-	tcsetattr(STDIN_FILENO, TCSANOW, env->tmio);
+	if (env->tmio)
+		tcsetattr(STDIN_FILENO, TCSANOW, env->tmio);
 	if ((*(env->procs)) != NULL)
 	{
 		(*(env->procs))->dumpMemory();
 		delete *(env->procs);
+		*(env->procs) = NULL;
 	}
 }

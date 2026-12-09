@@ -6,7 +6,7 @@ import sys
 import subprocess
 import shutil
 
-NO_LOG=""
+NO_LOG="no_log"
 
 simulator='./rv32x_simulation'
 riscv_tests_directory = '../software/riscv-tests/isa/'

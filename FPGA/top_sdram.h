@@ -9,8 +9,10 @@
 #define READ 1'b1
 #define WRITE 1'b0
 
-declare top_sdram
+declare top_sdram interface
 {
+    input m_clock;
+    input p_reset;
     output SCLK;
     input MISO;
     output MOSI;

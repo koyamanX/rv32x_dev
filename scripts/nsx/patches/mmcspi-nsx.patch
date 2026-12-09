@@ -1,0 +1,69 @@
+diff --git a/src/mmcSigGen.h b/src/mmcSigGen.h
+index 9a8973e..425d427 100644
+--- a/src/mmcSigGen.h
++++ b/src/mmcSigGen.h
+@@ -1,5 +1,7 @@
+-declare sigGen
++declare sigGen interface
+ {
++    input m_clock;
++    input p_reset;
+     output clk;
+     input mosi;
+     output MOSI;
+diff --git a/src/mmc_interface.h b/src/mmc_interface.h
+index aae5e32..c6b2d93 100644
+--- a/src/mmc_interface.h
++++ b/src/mmc_interface.h
+@@ -5,6 +5,7 @@ declare mmc_interface
+     output MOSI;
+     output SCLK;
+     input clk;
++    input rst;
+ 
+     func_in reset();
+     input read_adrs[12];
+diff --git a/src/mmc_interface.nsl b/src/mmc_interface.nsl
+index 3f3ed3b..63bb0c0 100644
+--- a/src/mmc_interface.nsl
++++ b/src/mmc_interface.nsl
+@@ -28,7 +28,9 @@ module mmc_interface{
+     sigGen mmcSigGen;
+ 
+ 	mmcSigGen.m_clock = clk;
++    mmcSigGen.p_reset = rst;
+     rv32x_mmcspi.m_clock = mmcSigGen.clk;
++    rv32x_mmcspi.p_reset = rst;
+     rv32x_mmcspi.clk = mmcSigGen.clk;
+     SCLK = rv32x_mmcspi.SCLK;
+ 	mmcSigGen.mosi = rv32x_mmcspi.MOSI;
+diff --git a/src/mmcspi.h b/src/mmcspi.h
+index 3bf0fd1..fa88934 100644
+--- a/src/mmcspi.h
++++ b/src/mmcspi.h
+@@ -5,8 +5,10 @@
+ #define LOW 1'b0
+ #define HI_Z 1'bz
+ 
+-declare mmcspi
++declare mmcspi interface
+ {
++    input m_clock;
++    input p_reset;
+     input clk;
+ 
+     output CS;
+diff --git a/src/mmcspi.nsl b/src/mmcspi.nsl
+index 9f91580..d9c54e8 100644
+--- a/src/mmcspi.nsl
++++ b/src/mmcspi.nsl
+@@ -544,7 +544,8 @@ module mmcspi {
+ 			debug_sseg_h12(wdata[31:20]);
+ 			debug_sseg_l12(wdata[19:8]);
+ 			}
+-		#endif}
++		#endif
++		}
+ 			write_adrs == 12'(0x214): {types := wdata;}
+ 			write_adrs <= 12'(0x214): {valid();}
+ 			else: store_amo_access_fault();
