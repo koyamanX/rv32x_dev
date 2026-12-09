@@ -133,7 +133,7 @@ args=()
 use_picolibc=1
 for arg in "$@"; do
   case "$arg" in
-    -nostdinc|-nostdlib|-ffreestanding)
+    -nostdinc|-ffreestanding)
       use_picolibc=0
       args+=("$arg")
       ;;
